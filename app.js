@@ -7,12 +7,9 @@ const { process_moderationapi_message } = require('./src/bot/moderationApi');
 const { 
     verify_command,
     verify_interaction,
-    help_verify_command,
-    help_verify_interaction,
     setup_verify_command,
     setup_verify_interaction,
-    verify_button_interaction,
-    help_button_interaction
+    verify_button_interaction
 } = require('./src/bot/commands/verify');
 const { sync_roles_command, sync_roles_interaction } = require('./src/bot/commands/sync_roles');
 const { guild_id, automod_channel, general_channel, qna_channel, log_channel, hall_of_shame_channel, hall_of_shame_reactions } = require('./src/bot/constants');
@@ -44,7 +41,8 @@ const client = new Client({
     intents: [
         GatewayIntentBits.Guilds, 
         GatewayIntentBits.GuildMessages, 
-        GatewayIntentBits.MessageContent, 
+        // Uncomment after Discord approves and Message Content is enabled in the Developer Portal.
+        // GatewayIntentBits.MessageContent,
         GatewayIntentBits.DirectMessages
     ] 
 });
@@ -128,7 +126,6 @@ async function registerSlashCommands() {
         punishments_command,
         setup_apply_command,
         setup_verify_command,
-        help_verify_command,
         skycrypt_command,
         mute_command,
         restrict_command,
@@ -181,9 +178,6 @@ client.on('interactionCreate', async interaction => {
                 break;
             case 'setup_verify':
                 await setup_verify_interaction(interaction);
-                break;
-            case 'help_verify':
-                await help_verify_interaction(interaction);
                 break;
             case 'skycrypt':
                 await skycrypt_interaction(interaction, db);
@@ -250,9 +244,6 @@ client.on('interactionCreate', async interaction => {
                 case 'verify_button':
                     await verify_button_interaction(interaction, db);
                     break;
-                case 'verify_help':
-                    await help_button_interaction(interaction);
-                    break;
             }
         }
     } 
@@ -282,8 +273,6 @@ client.on('messageCreate', async message => {
     // Ignore messages not in IMS
     // if (message.guild.id !== guild_id) return;
     
-    const channel = await client.channels.fetch(automod_channel);
-
     // Ignore messages from bots
     if (message.author.bot) return;
 
@@ -295,6 +284,10 @@ client.on('messageCreate', async message => {
         } catch (error) {
             console.error('Error reacting in hall-of-shame:', error);
         }
+    }
+
+    if (!client.options.intents.has(GatewayIntentBits.MessageContent) || !message.content?.trim()) {
+        return;
     }
 
     const roleId = '886038506659545121';
@@ -330,6 +323,7 @@ client.on('messageCreate', async message => {
 
     // Automod messages using OpenAI Moderation API
     try {
+        const channel = await client.channels.fetch(automod_channel);
         await process_moderationapi_message(message, "https://api.openai.com/v1/moderations", channel, client);
         botStatus.apiWorking = true;
     } catch (error) {

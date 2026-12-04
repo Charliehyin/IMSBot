@@ -5,9 +5,14 @@ const { verified_role, embedColor, alerts_channel, cheater_role } = require('../
 
 const setup_verify_command = new SlashCommandBuilder()
     .setName('setup_verify')
-    .setDescription('Setup the verify button for the first time')
+    .setDescription('Post or update the verification message')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-    .setDMPermission(false);
+    .setDMPermission(false)
+    .addStringOption(option =>
+        option.setName('message_id')
+            .setDescription('ID of an existing IMS verification message in this channel')
+            .setMinLength(17)
+            .setMaxLength(20));
 
 const verify_command = new SlashCommandBuilder()
     .setName('verify')
@@ -17,53 +22,63 @@ const verify_command = new SlashCommandBuilder()
             .setDescription('Current linked Minecraft IGN on Hypixel')
             .setRequired(true))
 
-const help_verify_command = new SlashCommandBuilder()
-    .setName('help_verify')
-    .setDescription('Send the verification help video')
-    .setDefaultMemberPermissions(1099511627776);
-
-const help_verify_interaction = async (interaction) => {
-    try {
-        await interaction.reply({
-            files: ['./assets/link_discord.mp4']
-        });
-        console.log('Sent verification help video')
-    } catch (error) {
-        console.error('Error showing verification help:', error);
-        await interaction.reply({ content: `There was an error while trying to show the verification help: ${error.message}.`});
-    }
-}
-
 const setup_verify_interaction = async (interaction) => {
+    const messageId = interaction.options.getString('message_id');
+    await interaction.deferReply({ ephemeral: true });
+
     try {
         const embed = new EmbedBuilder()
             .setColor(embedColor)
             .setTitle('Verification')
-            .setDescription(`Currently you only have access to certain channels. In order to gain full access you have to verify. To do this:
+            .setDescription(`To gain full access to the IMS Discord server, you must link your Minecraft account to your Discord account.
 
-1) Follow the video below(click the Help button), replacing CrypticPlasma's name with your Discord username.
-2) Click on the verify button and type your Minecraft Name to verify! 
+**How to verify:**
+1. Log in to Hypixel on Minecraft.
+2. Open your Hypixel profile using the player head in your hotbar.
+3. Navigate to Social Media → Discord.
+4. Enter your exact Discord username, not your display name or server nickname.
+5. Return to this channel, click the Verify button below, and enter your Minecraft username.
+6. Allow a few moments for the bot to verify your account and assign your roles.
 
-Create a ticket **ONLY** if you are still having trouble after waiting a couple of minutes.`);
+**Having trouble?**
+
+Double-check that your Discord username is entered correctly on Hypixel. If you recently updated it, wait a couple of minutes before trying again.
+
+Create a support ticket **ONLY** if you are still unable to verify after following these steps.`);
         
         const guildButtons = new ActionRowBuilder()
             .addComponents(
                 new ButtonBuilder()
                     .setCustomId('verify_button')
                     .setLabel('Verify')
-                    .setStyle(ButtonStyle.Primary),
-                new ButtonBuilder()
-                    .setCustomId('verify_help')
-                    .setLabel('Help')
-                    .setStyle(ButtonStyle.Secondary)
+                    .setStyle(ButtonStyle.Primary)
             );
 
-        const message = await interaction.channel.send({ embeds: [embed], components: [guildButtons] });
+        const messageOptions = { embeds: [embed], components: [guildButtons] };
+        if (messageId) {
+            if (!/^\d{17,20}$/.test(messageId)) {
+                await interaction.editReply('Enter a numeric message ID copied from the verification message in this channel.');
+                return;
+            }
 
-        await interaction.reply({ content: 'Application button has been set up!', ephemeral: true });
+            const message = await interaction.channel.messages.fetch({ message: messageId, force: true });
+            const hasVerifyButton = message.components.some(row =>
+                row.components.some(component => component.customId === 'verify_button'));
+            if (message.author.id !== interaction.client.user.id || !hasVerifyButton) {
+                await interaction.editReply('That message is not an IMS Bot verification message.');
+                return;
+            }
+
+            await message.edit(messageOptions);
+            await interaction.editReply('Verification message updated in place.');
+            return;
+        }
+
+        await interaction.channel.send(messageOptions);
+        await interaction.editReply('Verification message posted.');
     } catch(error) {
         console.error('Error setting up verify button:', error);
-        await interaction.reply({ content: `There was an error while trying to set up the verify button: ${error.message}`, ephemeral: true });
+        await interaction.editReply(`There was an error while trying to post or update the verification message: ${error.message}`);
     }
 }
 
@@ -92,19 +107,6 @@ const verify_button_interaction = async (interaction, db) => {
     } catch (error) {
         console.error('Error showing verification form:', error);
         await interaction.reply({ content: `There was an error while trying to show the verification form: ${error.message}.`});
-    }
-}
-
-const help_button_interaction = async (interaction) => {
-    try {
-        await interaction.reply({
-            files: ['./assets/link_discord.mp4'],
-            ephemeral: true
-        });
-        console.log('Sent verification help video')
-    } catch (error) {
-        console.error('Error showing verification help:', error);
-        await interaction.reply({ content: `There was an error while trying to show the verification help: ${error.message}.`});
     }
 }
 
@@ -301,11 +303,8 @@ const verify_interaction = async (interaction, db, opts) => {
 module.exports = { 
     verifyMember, 
     verify_command, 
-    help_verify_command, 
-    help_verify_interaction, 
     verify_interaction, 
     setup_verify_command, 
     setup_verify_interaction, 
-    verify_button_interaction, 
-    help_button_interaction
+    verify_button_interaction
 }
